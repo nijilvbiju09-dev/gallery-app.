@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Gallery</title>
+<style>
+:root{--g1:#1b1140;--g2:#5b2a86;--g3:#e2536b;--txt:#fff;--blue:#4aa3ff}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;margin:0}
+html,body{height:100%;overflow:hidden;font-family:-apple-system,"SF Pro Text",Roboto,system-ui,sans-serif;color:var(--txt)}
+body{background:linear-gradient(160deg,var(--g1),var(--g2) 55%,var(--g3));background-attachment:fixed}
+#splash,#perm{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:32px;z-index:50;background:linear-gradient(160deg,var(--g1),var(--g2) 55%,var(--g3))}
+#splash{z-index:60;transition:opacity .6s}
+#splash h1{font-size:34px;letter-spacing:-.5px}#splash p{margin-top:10px;opacity:.8;font-size:15px}
+#perm h2{font-size:26px;margin-bottom:12px}#perm p{opacity:.85;max-width:300px;line-height:1.45;margin-bottom:26px}
+button{font:inherit;border:0;color:#fff;cursor:pointer}
+.cta{background:#fff;color:#2a1250;font-weight:600;padding:14px 30px;border-radius:30px;font-size:16px}
+header{position:fixed;top:0;left:0;right:0;padding:calc(env(safe-area-inset-top,0px) + 14px) 18px 12px;background:linear-gradient(#0008,#0000);z-index:10;display:flex;justify-content:space-between;align-items:flex-end}
+header h1{font-size:30px;font-weight:800}header small{display:block;opacity:.7;font-size:13px;font-weight:400}
+header button{background:#ffffff26;backdrop-filter:blur(12px);padding:8px 16px;border-radius:20px;font-weight:600;color:var(--blue)}
+#grid{position:absolute;inset:0;overflow-y:auto;padding:calc(env(safe-area-inset-top,0px) + 82px) 0 110px;display:grid;gap:2px;align-content:start;touch-action:pan-y}
+#grid div{aspect-ratio:1;background:#ffffff1a;position:relative;overflow:hidden}
+#grid img,#grid video{width:100%;height:100%;object-fit:cover;display:block}
+.vid::after{content:"▶";position:absolute;right:5px;bottom:4px;font-size:11px;text-shadow:0 0 4px #000}
+.sel::after{content:"✓";position:absolute;inset:auto 5px 5px auto;background:var(--blue);width:22px;height:22px;border-radius:50%;text-align:center;line-height:22px;font-size:13px}
+#empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px;opacity:.9}
+nav{position:fixed;left:0;right:0;bottom:0;padding:10px 0 calc(env(safe-area-inset-bottom,0px) + 10px);display:flex;justify-content:space-around;background:#0000007a;backdrop-filter:blur(18px);z-index:10;font-size:12px}
+nav button{background:none;opacity:.6;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px}nav button.on{opacity:1;color:var(--blue)}nav span{font-size:22px}
+#view{position:fixed;inset:0;background:#000;z-index:40;display:none;flex-direction:column}
+#view.show{display:flex}#stage{flex:1;display:flex;align-items:center;justify-content:center;overflow:hidden;touch-action:none}
+#stage img,#stage video{max-width:100%;max-height:100%}
+#vbar{display:flex;justify-content:space-between;padding:calc(env(safe-area-inset-top,0px) + 12px) 18px 12px}
+#vbar button,#vbot button{background:#ffffff26;border-radius:20px;padding:9px 16px}
+#vbot{display:flex;justify-content:space-around;padding:12px 18px calc(env(safe-area-inset-bottom,0px) + 14px)}
+</style></head><body>
+<div id="splash"><h1>Gallery</h1><p>developed by 4_ste_ri_es</p></div>
+<div id="perm"><h2>Access your photos</h2><p>Allow Gallery to open photos and videos from your device. Everything stays on this device and is never uploaded.</p><button class="cta" id="allow">Allow access</button></div>
+<header><div><h1 id="title">Recents</h1><small id="count"></small></div><button id="sel">Select</button></header>
+<div id="grid"></div>
+<div id="empty" hidden><p>No photos found</p><button class="cta" id="add">Add photos</button></div>
+<nav><button class="on"><span>🖼</span>Library</button><button id="addNav"><span>＋</span>Add</button><button id="delNav"><span>🗑</span>Delete</button></nav>
+<div id="view"><div id="vbar"><button id="back">‹ Back</button><button id="share">⤓</button></div><div id="stage"></div><div id="vbot"><button id="prev">‹</button><button id="del1">🗑</button><button id="next">›</button></div></div>
+<input type="file" id="file" accept="image/*,video/*" multiple hidden>
+<script>
+const $=id=>document.getElementById(id);
+let items=[],cols=4,selMode=false,sel=new Set(),cur=0,db;
+// --- storage (stays on device, IndexedDB) ---
+const open=()=>new Promise(r=>{const q=indexedDB.open("gallery",1);q.onupgradeneeded=()=>q.result.createObjectStore("m",{keyPath:"id",autoIncrement:true});q.onsuccess=()=>{db=q.result;r()}});
+const all=()=>new Promise(r=>{const q=db.transaction("m").objectStore("m").getAll();q.onsuccess=()=>r(q.result)});
+const put=o=>new Promise(r=>{const q=db.transaction("m","readwrite").objectStore("m").add(o);q.onsuccess=()=>r()});
+const rm=id=>new Promise(r=>{const q=db.transaction("m","readwrite").objectStore("m").delete(id);q.onsuccess=()=>r()});
+const C=window.Capacitor,Media=C&&C.Plugins&&C.Plugins.Media,isNative=()=>C&&C.isNativePlatform&&C.isNativePlatform()&&Media;
+async function loadNative(){
+ try{try{await Media.requestPermissions()}catch(e){}
+  const r=await Media.getMedias({quantity:1000,thumbnailWidth:300,thumbnailHeight:300,types:"all",sort:[{key:"creationDate",ascending:false}]});
+  items=(r.medias||[]).map((m,i)=>{const full=m.identifier||m.data,th=m.data||m.identifier;
+   return{id:full||i,type:/\.(mp4|mov|3gp|webm|mkv)$/i.test(full||"")?"video/mp4":"image/jpeg",url:C.convertFileSrc(full),thumb:C.convertFileSrc(th),native:1}});
+  render()}catch(e){alert("Could not read photos: "+(e.message||e));items=[];render()}}
+async function load(){if(isNative())return loadNative();items=(await all()).sort((a,b)=>b.t-a.t);items.forEach(i=>i.url=URL.createObjectURL(i.blob));render()}
+function render(){
+ const g=$("grid");g.style.gridTemplateColumns=`repeat(${cols},1fr)`;g.innerHTML="";
+ $("empty").hidden=items.length>0;$("addNav").style.display=isNative()?"none":"";$("count").textContent=items.length?items.length+" items":"";
+ items.forEach((it,i)=>{const d=document.createElement("div");const v=it.type.startsWith("video");
+  if(v)d.className="vid";if(sel.has(it.id))d.classList.add("sel");
+  d.innerHTML=v?`<video src="${it.url}#t=0.1" preload="metadata" muted></video>`:`<img loading="lazy" src="${it.thumb||it.url}">`;
+  d.onclick=()=>selMode?(sel.has(it.id)?sel.delete(it.id):sel.add(it.id),render()):show(i);g.appendChild(d)});
+}
+// --- permission + add ---
+$("allow").onclick=()=>{localStorage.ok=1;$("perm").remove();isNative()?loadNative():$("file").click()};
+const pick=()=>$("file").click();$("add").onclick=pick;$("addNav").onclick=pick;
+$("file").onchange=async e=>{for(const f of e.target.files)await put({blob:f,type:f.type,t:f.lastModified||Date.now(),name:f.name});e.target.value="";load()};
+// --- select / delete ---
+$("sel").onclick=()=>{selMode=!selMode;sel.clear();$("sel").textContent=selMode?"Done":"Select";render()};
+$("delNav").onclick=async()=>{if(!sel.size)return;for(const id of sel)await rm(id);sel.clear();load()};
+// --- pinch zoom grid: fewer px per photo = more photos ---
+let d0=0,c0=4;const dist=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
+$("grid").addEventListener("touchstart",e=>{if(e.touches.length==2){d0=dist(e.touches);c0=cols}},{passive:true});
+$("grid").addEventListener("touchmove",e=>{if(e.touches.length==2&&d0){const s=dist(e.touches)/d0;
+ const n=Math.max(2,Math.min(10,Math.round(c0/s)));if(n!==cols){cols=n;render()}}},{passive:true});
+$("grid").addEventListener("touchend",()=>d0=0);
+$("grid").addEventListener("wheel",e=>{if(e.ctrlKey){e.preventDefault();cols=Math.max(2,Math.min(10,cols+(e.deltaY>0?1:-1)));render()}},{passive:false});
+// --- viewer ---
+function show(i){cur=i;const it=items[i];$("view").classList.add("show");
+ $("stage").innerHTML=it.type.startsWith("video")?`<video src="${it.url}" controls autoplay></video>`:`<img src="${it.url}">`}
+const step=n=>show((cur+n+items.length)%items.length);
+$("prev").onclick=()=>step(-1);$("next").onclick=()=>step(1);
+$("back").onclick=()=>{$("view").classList.remove("show");$("stage").innerHTML=""};
+$("del1").onclick=async()=>{await rm(items[cur].id);$("back").click();load()};
+let sx=0;$("stage").addEventListener("touchstart",e=>sx=e.touches[0].clientX,{passive:true});
+$("stage").addEventListener("touchend",e=>{const dx=e.changedTouches[0].clientX-sx;if(Math.abs(dx)>60)step(dx<0?1:-1)});
+// --- start ---
+(async()=>{await open();await load();if(localStorage.ok)$("perm").remove();
+ setTimeout(()=>{$("splash").style.opacity=0;setTimeout(()=>$("splash").remove(),600)},1800)})();
+</script></body></html>
