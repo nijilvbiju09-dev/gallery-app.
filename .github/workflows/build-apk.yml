@@ -13,6 +13,7 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - run: npm install --legacy-peer-deps
+      - run: npm uninstall @capacitor-community/media --legacy-peer-deps
       - run: npx cap add android
       - name: Add native photo reader
         run: |
@@ -45,7 +46,7 @@ jobs:
           import com.getcapacitor.annotation.CapacitorPlugin;
           import com.getcapacitor.annotation.Permission;
           import com.getcapacitor.annotation.PermissionCallback;
-          @CapacitorPlugin(name = "Media", permissions = {
+          @CapacitorPlugin(name = "DeviceMedia", permissions = {
             @Permission(alias = "media", strings = {Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO}),
             @Permission(alias = "legacy", strings = {Manifest.permission.READ_EXTERNAL_STORAGE})
           })
@@ -92,11 +93,12 @@ jobs:
             }
           }
           EOF
-      - name: Detect videos in web code
+      - name: Point web code at the new reader
         run: |
           python3 - <<'PY'
           p='www/index.html'
           s=open(p).read()
+          s=s.replace('C.Plugins.Media','C.Plugins.DeviceMedia')
           s=s.replace('/\\.(mp4|mov|3gp|webm|mkv)$/i.test(full||"")','/\\/video\\/media\\//.test(full||"")')
           open(p,'w').write(s)
           PY
