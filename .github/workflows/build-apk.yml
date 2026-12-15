@@ -35,14 +35,14 @@ jobs:
           .cta{background:#fff;color:#2a1250;font-weight:600;padding:14px 30px;border-radius:30px;font-size:16px}
           header{position:fixed;top:0;left:0;right:0;padding:calc(env(safe-area-inset-top,0px) + 14px) 18px 12px;background:linear-gradient(#0009,#0000);z-index:10;pointer-events:none}
           header h1{font-size:40px;font-weight:700;letter-spacing:-.5px}header small{display:block;opacity:.7;font-size:13px}
-          #grid{position:absolute;inset:0;overflow-y:auto;padding:calc(env(safe-area-inset-top,0px) + 116px) 0 100px;display:grid;grid-template-columns:repeat(var(--c),1fr);gap:1px;align-content:start;touch-action:pan-y}
-          #grid div{aspect-ratio:1;background:#ffffff1a;position:relative;overflow:hidden;contain:strict}
-          #grid .dh{aspect-ratio:auto;contain:none;grid-column:1/-1;background:none;padding:16px 16px 8px;font-size:17px;font-weight:600;overflow:visible}
-          #grid img{width:100%;height:100%;object-fit:cover;display:block}
+          #grid{position:absolute;inset:0;overflow-y:auto;padding:calc(env(safe-area-inset-top,0px) + 116px) 0 100px;display:grid;grid-template-columns:repeat(var(--c),1fr);gap:2px;align-content:start;touch-action:pan-y}
+          #grid div{aspect-ratio:1;border:1px solid #ffffff59;background:#ffffff1a;position:relative;overflow:hidden;contain:strict}
+          #grid .dh{border:0;aspect-ratio:auto;contain:none;grid-column:1/-1;background:none;padding:16px 16px 8px;font-size:17px;font-weight:600;overflow:visible}
+          #grid img{width:100%;height:100%;object-fit:cover;display:block;image-rendering:auto}
           .vid::after{content:"▶";position:absolute;right:5px;bottom:4px;font-size:11px;text-shadow:0 0 4px #000}
-          #ptr{position:fixed;top:calc(env(safe-area-inset-top,0px) + 112px);left:50%;margin-left:-70px;width:140px;text-align:center;padding:7px 0;border-radius:20px;background:#ffffff2e;backdrop-filter:blur(12px);font-size:13px;z-index:9;opacity:0;pointer-events:none;transition:opacity .2s}
+          #ptr{position:fixed;top:calc(env(safe-area-inset-top,0px) + 112px);left:50%;margin-left:-70px;width:140px;text-align:center;padding:7px 0;border-radius:20px;background:#ffffff2e;font-size:13px;z-index:9;opacity:0;pointer-events:none;transition:opacity .2s}
           #empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;opacity:.9}
-          nav{position:fixed;left:0;right:0;bottom:0;padding:10px 0 calc(env(safe-area-inset-bottom,0px) + 10px);display:flex;justify-content:center;background:#0000007a;backdrop-filter:blur(18px);z-index:10;font-size:12px;color:var(--blue)}
+          nav{position:fixed;left:0;right:0;bottom:0;padding:10px 0 calc(env(safe-area-inset-bottom,0px) + 10px);display:flex;justify-content:center;background:#0000007a;z-index:10;font-size:12px;color:var(--blue)}
           nav div{display:flex;flex-direction:column;align-items:center;gap:4px}nav span{font-size:22px}
           #view{position:fixed;inset:0;background:#000;z-index:40;display:none;flex-direction:column}
           #view.show{display:flex}#stage{flex:1;display:flex;align-items:center;justify-content:center;overflow:hidden}
@@ -132,6 +132,7 @@ jobs:
           import android.provider.MediaStore;
           import android.util.Base64;
           import android.util.Size;
+          import android.graphics.ImageDecoder;
           import com.getcapacitor.JSArray;
           import com.getcapacitor.JSObject;
           import com.getcapacitor.PermissionState;
@@ -202,27 +203,50 @@ jobs:
                   try {
                     File dir = new File(getContext().getCacheDir(), "thumbs");
                     dir.mkdirs();
-                    File f = new File(dir, Integer.toHexString(u.hashCode()) + ".jpg");
+                    File f = new File(dir, Integer.toHexString(u.hashCode()) + "_v3.jpg");
                     if (!f.exists()) {
                       Uri uri = Uri.parse(u);
                       Bitmap b = null;
-                      if (Build.VERSION.SDK_INT >= 29) {
-                        b = getContext().getContentResolver().loadThumbnail(uri, new Size(256, 256), null);
-                      } else if (video) {
-                        MediaMetadataRetriever m = new MediaMetadataRetriever();
-                        m.setDataSource(getContext(), uri);
-                        b = m.getFrameAtTime();
-                        m.release();
+                      android.content.ContentResolver cr = getContext().getContentResolver();
+                      if (!video) {
+                        if (Build.VERSION.SDK_INT >= 28) {
+                          b = ImageDecoder.decodeBitmap(ImageDecoder.createSource(cr, uri), new ImageDecoder.OnHeaderDecodedListener() {
+                            public void onHeaderDecoded(ImageDecoder d, ImageDecoder.ImageInfo info, ImageDecoder.Source src) {
+                              d.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
+                              int w = info.getSize().getWidth();
+                              int h = info.getSize().getHeight();
+                              float sc = 400f / Math.min(w, h);
+                              if (sc < 1f) d.setTargetSize(Math.round(w * sc), Math.round(h * sc));
+                            }
+                          });
+                        } else {
+                          BitmapFactory.Options bo = new BitmapFactory.Options();
+                          bo.inJustDecodeBounds = true;
+                          InputStream i1 = cr.openInputStream(uri);
+                          BitmapFactory.decodeStream(i1, null, bo);
+                          i1.close();
+                          int ss = 1;
+                          while (Math.min(bo.outWidth, bo.outHeight) / (ss * 2) >= 400) ss *= 2;
+                          BitmapFactory.Options o2 = new BitmapFactory.Options();
+                          o2.inSampleSize = ss;
+                          InputStream i2 = cr.openInputStream(uri);
+                          b = BitmapFactory.decodeStream(i2, null, o2);
+                          i2.close();
+                        }
+                      } else if (Build.VERSION.SDK_INT >= 29) {
+                        b = cr.loadThumbnail(uri, new Size(400, 400), null);
                       } else {
-                        BitmapFactory.Options o = new BitmapFactory.Options();
-                        o.inSampleSize = 8;
-                        InputStream in = getContext().getContentResolver().openInputStream(uri);
-                        b = BitmapFactory.decodeStream(in, null, o);
-                        if (in != null) in.close();
+                        MediaMetadataRetriever mr = new MediaMetadataRetriever();
+                        mr.setDataSource(getContext(), uri);
+                        b = mr.getFrameAtTime();
+                        mr.release();
                       }
                       if (b == null) { call.reject("no thumb"); return; }
+                      int sq = Math.min(b.getWidth(), b.getHeight());
+                      b = Bitmap.createBitmap(b, (b.getWidth() - sq) / 2, (b.getHeight() - sq) / 2, sq, sq);
+                      if (b.getWidth() != 400) b = Bitmap.createScaledBitmap(b, 400, 400, true);
                       FileOutputStream out = new FileOutputStream(f);
-                      b.compress(Bitmap.CompressFormat.JPEG, 80, out);
+                      b.compress(Bitmap.CompressFormat.JPEG, 88, out);
                       out.close();
                     }
                     byte[] bytes = new byte[(int) f.length()];
