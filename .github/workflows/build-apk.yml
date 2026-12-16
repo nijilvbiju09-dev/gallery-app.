@@ -92,13 +92,19 @@ jobs:
           <script>
           const $=id=>document.getElementById(id);
           const C=window.Capacitor,P=C&&C.Plugins&&C.Plugins.DeviceMedia;
-          let full=[],vl=[],all=[],items=[],cur=0,busy=0,tab="photos",album=null;const q=[],sel=new Set(),tiles=[];let selMode=false,lp=false;let hid=new Set(JSON.parse(localStorage.hid||"[]"));const itemsFor=n=>n=="__hidden"?full.filter(x=>hid.has(x.id)):n?all.filter(x=>x.b==n):all;const saveHid=()=>localStorage.hid=JSON.stringify([...hid]);
+          let full=[],vl=[],all=[],items=[],cur=0,busy=0,tab="photos",album=null;const q=[],sel=new Set(),tiles=[];let selMode=false,lp=false;let selLayer=false,albumLayer=false,tabLayer=false,skip=0,sheetCancel=null;const stack=[];
+          function pushL(f){stack.push(f);history.pushState({l:stack.length},"")}
+          function popL(){if(stack.length){stack.pop();skip++;history.back()}}
+          function popAll(){const n=stack.length;stack.length=0;if(n){skip++;history.go(-n)}}
+          window.addEventListener("popstate",()=>{if(skip>0){skip--;return}const f=stack.pop();if(f)f()});
+          function closeSheet(){$("sheet").hidden=true;if(sheetCancel){const f=sheetCancel;sheetCancel=null;f()}}
+          let hid=new Set(JSON.parse(localStorage.hid||"[]"));const itemsFor=n=>n=="__hidden"?full.filter(x=>hid.has(x.id)):n?all.filter(x=>x.b==n):all;const saveHid=()=>localStorage.hid=JSON.stringify([...hid]);
           function pump(){while(busy<4&&q.length){const el=q.pop();if(el.dataset.done)continue;el.dataset.done=1;busy++;
            P.getThumb({uri:el.dataset.u,video:el.dataset.v=="1"}).then(r=>{const im=new Image();im.className="t";im.decoding="async";im.src=r.data;el.prepend(im)}).catch(()=>{}).finally(()=>{busy--;pump()})}}
           const mk=root=>new IntersectionObserver(es=>{es.forEach(e=>{if(e.isIntersecting&&!e.target.dataset.done)q.push(e.target)});pump()},{root,rootMargin:"900px"});
           const ioG=mk($("grid")),ioA=mk($("albums"));
           const fmt=ms=>{const s=Math.round((ms||0)/1000);return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")};
-          function renderPhotos(){selMode=false;sel.clear();$("done").hidden=true;$("dots3").hidden=false;tiles.length=0;$("abar").hidden=true;document.querySelector("nav").hidden=false;const g=$("grid");ioG.disconnect();q.length=0;g.innerHTML="";
+          function renderPhotos(){if(selLayer){selLayer=false;popL()}selMode=false;sel.clear();$("done").hidden=true;$("dots3").hidden=false;tiles.length=0;$("abar").hidden=true;document.querySelector("nav").hidden=false;const g=$("grid");ioG.disconnect();q.length=0;g.innerHTML="";
            items.forEach((it,i)=>{
             const d=document.createElement("div");d.dataset.i=i;d.dataset.u=it.id;d.dataset.v=it.video?1:0;
             if(it.video){const b=document.createElement("span");b.className="vb";b.textContent="▶ "+fmt(it.d);d.appendChild(b)}
@@ -112,9 +118,9 @@ jobs:
            $("title").textContent=t=="albums"?"Albums":(album=="__hidden"?"Hidden items":album||"Photos");$("hback").hidden=!(t=="photos"&&album);
            $("tP").classList.toggle("on",t=="photos");$("tA").classList.toggle("on",t=="albums");
            $("count").textContent=t=="photos"&&items.length?items.length+" items":"";$("empty").hidden=t!="photos"||items.length>0}
-          function openAlbum(n){album=n;items=itemsFor(n);renderPhotos();setTab("photos");$("grid").scrollTop=0}
-          $("tP").onclick=()=>{if(album||tab!="photos"){album=null;items=all;renderPhotos();$("grid").scrollTop=0}setTab("photos")};
-          $("hback").onclick=()=>$("tP").onclick();$("tA").onclick=()=>setTab("albums");
+          function openAlbum(n){if(tab=="albums"&&tabLayer){tabLayer=false;popL()}if(!albumLayer){albumLayer=true;pushL(()=>{albumLayer=false;album=null;items=all;renderPhotos();$("grid").scrollTop=0;setTab("photos")})}album=n;items=itemsFor(n);renderPhotos();setTab("photos");$("grid").scrollTop=0}
+          $("tP").onclick=()=>{popAll();albumLayer=false;tabLayer=false;if(album||tab!="photos"){album=null;items=all;renderPhotos();$("grid").scrollTop=0}setTab("photos")};
+          $("hback").onclick=()=>$("tP").onclick();$("tA").onclick=()=>{if(!tabLayer&&tab!="albums"){tabLayer=true;pushL(()=>{tabLayer=false;setTab("photos")})}setTab("albums")};
           async function load(){
            try{if(!P)throw new Error("Open this app on Android");
             const r=await P.getMedias({quantity:3000});
@@ -126,21 +132,22 @@ jobs:
           gr.addEventListener("touchmove",e=>{if(py&&e.touches.length==1){pull=e.touches[0].clientY-py;if(pull>0&&!rf){ptr.textContent=pull>110?"↑ Release to refresh":"↓ Pull to refresh";ptr.style.opacity=Math.min(pull/80,1)}}},{passive:true});
           gr.addEventListener("touchend",async()=>{if(py&&pull>110&&!rf){rf=1;ptr.textContent="Refreshing…";ptr.style.opacity=1;await load();await new Promise(r=>setTimeout(r,400))}ptr.style.opacity=0;rf=0;py=0;pull=0});
           $("allow").onclick=()=>{localStorage.ok=1;load()};
-          function show(i){cur=i;const it=vl[i];$("view").classList.add("show");$("pos").textContent=(i+1)+" / "+vl.length;
+          function show(i){if(!$("view").classList.contains("show"))pushL(closeViewer);cur=i;const it=vl[i];$("view").classList.add("show");$("pos").textContent=(i+1)+" / "+vl.length;
            $("stage").innerHTML=it.video?`<video src="${it.url}" controls autoplay playsinline></video>`:`<img src="${it.url}">`}
           const step=n=>show((cur+n+vl.length)%vl.length);
           $("prev").onclick=()=>step(-1);$("next").onclick=()=>step(1);
-          $("back").onclick=()=>{$("view").classList.remove("show");$("stage").innerHTML=""};
+          function closeViewer(){$("view").classList.remove("show");$("stage").innerHTML=""}
+          $("back").onclick=()=>{popL();closeViewer()};
           let sx=0;$("stage").addEventListener("touchstart",e=>sx=e.touches[0].clientX,{passive:true});
           $("stage").addEventListener("touchend",e=>{const dx=e.changedTouches[0].clientX-sx;if(Math.abs(dx)>60)step(dx<0?1:-1)});
           function updSel(){tiles.forEach((d,i)=>d&&d.classList.toggle("sel",sel.has(i)));$("title").textContent=sel.size+" selected";$("count").textContent="Tap photos to select or unselect";$("done").hidden=false;$("dots3").hidden=true;$("abar").hidden=false;document.querySelector("nav").hidden=true;$("aHideT").textContent=album=="__hidden"?"Unhide":"Hide"}
           function tog(i){sel.has(i)?sel.delete(i):sel.add(i);updSel()}
-          function exitSel(){selMode=false;sel.clear();tiles.forEach(d=>d&&d.classList.remove("sel"));$("done").hidden=true;$("dots3").hidden=false;$("abar").hidden=true;document.querySelector("nav").hidden=false;setTab(tab)}
-          function selectAll(){if(tab!="photos"||album){album=null;items=all;renderPhotos();setTab("photos")}selMode=true;items.forEach((_,i)=>sel.add(i));updSel()}
+          function exitSel(){if(selLayer){selLayer=false;popL()}selMode=false;sel.clear();tiles.forEach(d=>d&&d.classList.remove("sel"));$("done").hidden=true;$("dots3").hidden=false;$("abar").hidden=true;document.querySelector("nav").hidden=false;setTab(tab)}
+          function selectAll(){popAll();albumLayer=false;tabLayer=false;if(tab!="photos"||album){album=null;items=all;renderPhotos();setTab("photos")}selMode=true;if(!selLayer){selLayer=true;pushL(()=>{selLayer=false;exitSel()})}items.forEach((_,i)=>sel.add(i));updSel()}
           $("dots3").onclick=e=>{e.stopPropagation();$("menu").hidden=!$("menu").hidden};
           document.addEventListener("click",()=>$("menu").hidden=true);
-          $("mSel").onclick=selectAll;$("mSet").onclick=()=>{drawSettings();$("settings").hidden=false};
-          $("done").onclick=exitSel;$("sback").onclick=()=>$("settings").hidden=true;
+          $("mSel").onclick=selectAll;$("mSet").onclick=()=>{drawSettings();$("settings").hidden=false;pushL(()=>$("settings").hidden=true)};
+          $("done").onclick=exitSel;$("sback").onclick=()=>{popL();$("settings").hidden=true};
           // ---- app lock ----
           let pinRes,pinBuf="",pinLen=6;
           $("keys").innerHTML=[1,2,3,4,5,6,7,8,9,"",0,"⌫"].map(k=>k===""?"<span></span>":`<button data-k="${k}">${k}</button>`).join("");
@@ -161,7 +168,7 @@ jobs:
            else{add("App lock","On",()=>{});add("Change code","›",async()=>{if(await verify()&&await newCode("Enter a new code"))drawSettings()});add("Turn off app lock","›",async()=>{if(await verify()){localStorage.removeItem("lock");drawSettings()}})}}
           let lpT=0,lpX=0,lpY=0;
           gr.addEventListener("touchstart",e=>{const t=e.target.closest("#grid>div");if(!t||t.dataset.i===undefined||e.touches.length!=1)return;lpX=e.touches[0].clientX;lpY=e.touches[0].clientY;clearTimeout(lpT);
-           lpT=setTimeout(()=>{lp=true;selMode=true;sel.add(+t.dataset.i);updSel()},450)},{passive:true});
+           lpT=setTimeout(()=>{lp=true;selMode=true;if(!selLayer){selLayer=true;pushL(()=>{selLayer=false;exitSel()})}sel.add(+t.dataset.i);updSel()},450)},{passive:true});
           gr.addEventListener("touchmove",e=>{if(Math.abs(e.touches[0].clientX-lpX)>10||Math.abs(e.touches[0].clientY-lpY)>10)clearTimeout(lpT)},{passive:true});
           gr.addEventListener("touchend",()=>{clearTimeout(lpT);if(lp)setTimeout(()=>lp=false,350)});
           async function gate(key,title,cancel){let err="";for(;;){const v=await askPin(title,6,{cancel,forgot:true,err});
@@ -182,15 +189,15 @@ jobs:
           $("aDel").onclick=async()=>{const L=selItems();if(!L.length)return;if(!confirm("Move "+L.length+" item(s) to Recently deleted?"))return;
            try{const r=await P.deleteMedias({uris:L.map(x=>x.id)});if(r.ok){const ids=new Set(L.map(x=>x.id));full=full.filter(x=>!ids.has(x.id));applyHidden()}}catch(e){alert("Delete failed: "+(e.message||e))}};
           function chooseFolder(names){return new Promise(res=>{const s=$("sheet"),b=$("sbody");b.innerHTML="";const t=document.createElement("h3");t.textContent="Move to folder";b.appendChild(t);
-           const add=(txt,f)=>{const x=document.createElement("button");x.className="row";x.textContent=txt;x.onclick=()=>{s.hidden=true;f()};b.appendChild(x)};
+           const add=(txt,f)=>{const x=document.createElement("button");x.className="row";x.textContent=txt;x.onclick=()=>{popL();s.hidden=true;sheetCancel=null;f()};b.appendChild(x)};
            add("＋ New folder",()=>{const n=(prompt("Folder name")||"").trim().replace(/[\\/:*?"<>|]/g,"");res(n||null)});
-           names.forEach(n=>add(n,()=>res(n)));add("Cancel",()=>res(null));s.hidden=false})}
+           names.forEach(n=>add(n,()=>res(n)));add("Cancel",()=>res(null));sheetCancel=()=>res(null);pushL(closeSheet);s.hidden=false})}
           $("aMove").onclick=async()=>{const L=selItems();if(!L.length)return;const names=[...new Set(full.map(x=>x.b).filter(Boolean))].sort();
            const f=await chooseFolder(names);if(!f)return;
            try{const r=await P.moveMedias({items:L.map(x=>({uri:x.id,video:x.video})),folder:f});if(r.ok){await load();exitSel()}else alert("Nothing was moved")}catch(e){alert("Move failed: "+(e.message||e))}};
           function info(rows){const b=$("sbody");b.innerHTML="";const h=document.createElement("h3");h.textContent="Details";b.appendChild(h);
            rows.forEach(([k,v])=>{const d=document.createElement("div");d.className="row";const a=document.createElement("span"),c=document.createElement("span");a.textContent=k;c.textContent=v||"-";c.style.cssText="text-align:right;word-break:break-all;margin-left:14px";d.append(a,c);b.appendChild(d)});
-           const x=document.createElement("button");x.className="row";x.textContent="Close";x.onclick=()=>$("sheet").hidden=true;b.appendChild(x);$("sheet").hidden=false}
+           const x=document.createElement("button");x.className="row";x.textContent="Close";x.onclick=()=>{popL();$("sheet").hidden=true};b.appendChild(x);sheetCancel=null;pushL(closeSheet);$("sheet").hidden=false}
           const fmtSize=n=>!n?"-":n>1048576?(n/1048576).toFixed(1)+" MB":Math.round(n/1024)+" KB";
           async function details(it){try{const r=await P.getDetails({uri:it.id});const path=r.path||"";
            let dir=path?path.replace(/\/[^\/]*$/,""):(r.rel?"/storage/emulated/0/"+r.rel.replace(/\/$/,""):"");
