@@ -52,29 +52,50 @@ jobs:
           #vbar,#vbot{display:flex;justify-content:space-between;align-items:center}
           #vbar{padding:calc(env(safe-area-inset-top,0px) + 12px) 18px 12px}#vbot{padding:12px 18px calc(env(safe-area-inset-bottom,0px) + 14px)}
           #vbar button,#vbot button{background:#ffffff26;border-radius:20px;padding:9px 18px}
+          #dots3,#done{pointer-events:auto;margin-left:auto;align-self:flex-start;margin-top:2px;font-size:26px;padding:6px 10px;font-weight:600}#done{font-size:17px;color:var(--blue)}
+          #menu{position:fixed;right:14px;top:calc(env(safe-area-inset-top,0px) + 58px);background:#1c1c1cf2;border-radius:14px;padding:6px;z-index:30;min-width:180px}
+          #menu button{display:block;width:100%;text-align:left;padding:13px 14px;font-size:16px}
+          #grid>div.sel{outline:3px solid var(--blue);outline-offset:-3px}
+          #grid>div.sel::after{content:"✓";position:absolute;right:6px;bottom:6px;width:24px;height:24px;border-radius:50%;background:var(--blue);text-align:center;line-height:24px;font-size:14px;z-index:3}
+          #settings{position:fixed;inset:0;z-index:45;overflow-y:auto;padding:calc(env(safe-area-inset-top,0px) + 14px) 18px 40px;background:linear-gradient(160deg,var(--g1),var(--g2) 55%,var(--g3))}
+          #settings h1{font-size:34px;margin:6px 0 4px}#sback{font-size:17px;color:var(--blue);padding:8px 0}
+          .sec{opacity:.7;font-size:13px;margin:24px 4px 8px;text-transform:uppercase}
+          .row{display:flex;justify-content:space-between;align-items:center;width:100%;text-align:left;padding:16px;margin-bottom:8px;border-radius:14px;background:#ffffff1f;font-size:16px;text-decoration:none;color:#fff}
+          .row span+span{opacity:.75}
+          #pin{position:fixed;inset:0;z-index:55;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;background:linear-gradient(160deg,var(--g1),var(--g2) 55%,var(--g3))}
+          #ptitle{font-size:24px}#dots{display:flex;gap:14px;margin:22px 0 8px}#dots i{width:14px;height:14px;border-radius:50%;border:2px solid #fff;display:block}#dots i.f{background:#fff}
+          #pmsg2{min-height:20px;color:#ffc0c0;font-size:14px}#plinks{display:flex;gap:28px;margin-top:6px}#plinks button{font-size:15px;opacity:.9;text-decoration:underline}
+          #keys{display:grid;grid-template-columns:repeat(3,72px);gap:14px;margin:22px 0}#keys button{height:72px;border-radius:50%;background:#ffffff26;font-size:26px}
           </style></head><body>
           <div id="splash"><h1>Gallery</h1><p>developed by 4_ste_ri_es</p></div>
           <div id="perm" hidden><h2>Access your photos</h2><p id="pmsg">Allow Gallery to open photos and videos from your device. Everything stays on this device and is never uploaded.</p><button class="cta" id="allow">Allow access</button></div>
-          <header><button id="hback" hidden>‹</button><div><h1 id="title">Photos</h1><small id="count"></small></div></header>
+          <header><button id="hback" hidden>‹</button><div><h1 id="title">Photos</h1><small id="count"></small></div><button id="dots3">⋮</button><button id="done" hidden>Done</button></header>
           <div id="ptr">↓ Pull to refresh</div>
           <div id="grid"></div><div id="albums" hidden></div>
           <div id="empty" hidden><p>No photos found</p></div>
           <nav><button id="tP" class="on">🖼</button><button id="tA">🗂</button></nav>
           <div id="view"><div id="vbar"><button id="back">‹ Back</button><small id="pos"></small></div><div id="stage"></div><div id="vbot"><button id="prev">‹</button><button id="next">›</button></div></div>
+          <div id="menu" hidden><button id="mSel">Select all</button><button id="mSet">Settings</button></div>
+          <div id="settings" hidden><button id="sback">‹ Back</button><h1>Settings</h1>
+          <div class="sec">About</div>
+          <a class="row" href="https://www.instagram.com/4_ste_ri_es?avpt=c2h5NjAyNjViZGox" target="_blank" rel="noopener"><span>Instagram</span><span>Open ›</span></a>
+          <div class="row"><span>ID</span><span>4_ste_ri_es</span></div>
+          <div class="sec">Security</div><div id="lockrows"></div></div>
+          <div id="pin" hidden><h2 id="ptitle"></h2><div id="dots"></div><div id="pmsg2"></div><div id="plinks"><button id="pforgot" hidden>Reset password</button><button id="pcancel" hidden>Cancel</button></div><div id="keys"></div></div>
           <script>
           const $=id=>document.getElementById(id);
           const C=window.Capacitor,P=C&&C.Plugins&&C.Plugins.DeviceMedia;
-          let all=[],items=[],cur=0,busy=0,tab="photos",album=null;const q=[];
+          let all=[],items=[],cur=0,busy=0,tab="photos",album=null;const q=[],sel=new Set(),tiles=[];let selMode=false;
           function pump(){while(busy<4&&q.length){const el=q.pop();if(el.dataset.done)continue;el.dataset.done=1;busy++;
            P.getThumb({uri:el.dataset.u,video:el.dataset.v=="1"}).then(r=>{const im=new Image();im.className="t";im.decoding="async";im.src=r.data;el.prepend(im)}).catch(()=>{}).finally(()=>{busy--;pump()})}}
           const mk=root=>new IntersectionObserver(es=>{es.forEach(e=>{if(e.isIntersecting&&!e.target.dataset.done)q.push(e.target)});pump()},{root,rootMargin:"900px"});
           const ioG=mk($("grid")),ioA=mk($("albums"));
           const fmt=ms=>{const s=Math.round((ms||0)/1000);return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")};
-          function renderPhotos(){const g=$("grid");ioG.disconnect();q.length=0;g.innerHTML="";
+          function renderPhotos(){selMode=false;sel.clear();$("done").hidden=true;$("dots3").hidden=false;tiles.length=0;const g=$("grid");ioG.disconnect();q.length=0;g.innerHTML="";
            items.forEach((it,i)=>{
             const d=document.createElement("div");d.dataset.u=it.id;d.dataset.v=it.video?1:0;
             if(it.video){const b=document.createElement("span");b.className="vb";b.textContent="▶ "+fmt(it.d);d.appendChild(b)}
-            d.onclick=()=>show(i);g.appendChild(d);ioG.observe(d)})}
+            d.onclick=()=>selMode?tog(i):show(i);tiles[i]=d;g.appendChild(d);ioG.observe(d)})}
           function renderAlbums(){const a=$("albums");ioA.disconnect();a.innerHTML="";const m=new Map();
            all.forEach(it=>{const k=it.b||"Other";if(!m.has(k))m.set(k,{n:k,c:0,cover:it});m.get(k).c++});
            const list=[{n:null,t:"All photos",c:all.length,cover:all[0]},...[...m.values()].sort((x,y)=>y.c-x.c).map(x=>({n:x.n,t:x.n,c:x.c,cover:x.cover}))];
@@ -105,7 +126,39 @@ jobs:
           $("back").onclick=()=>{$("view").classList.remove("show");$("stage").innerHTML=""};
           let sx=0;$("stage").addEventListener("touchstart",e=>sx=e.touches[0].clientX,{passive:true});
           $("stage").addEventListener("touchend",e=>{const dx=e.changedTouches[0].clientX-sx;if(Math.abs(dx)>60)step(dx<0?1:-1)});
-          if(localStorage.ok)load();else $("perm").hidden=false;
+          function updSel(){tiles.forEach((d,i)=>d&&d.classList.toggle("sel",sel.has(i)));$("title").textContent=sel.size+" selected";$("count").textContent="Tap photos to select or unselect";$("done").hidden=false;$("dots3").hidden=true}
+          function tog(i){sel.has(i)?sel.delete(i):sel.add(i);updSel()}
+          function exitSel(){selMode=false;sel.clear();tiles.forEach(d=>d&&d.classList.remove("sel"));$("done").hidden=true;$("dots3").hidden=false;setTab(tab)}
+          function selectAll(){if(tab!="photos"||album){album=null;items=all;renderPhotos();setTab("photos")}selMode=true;items.forEach((_,i)=>sel.add(i));updSel()}
+          $("dots3").onclick=e=>{e.stopPropagation();$("menu").hidden=!$("menu").hidden};
+          document.addEventListener("click",()=>$("menu").hidden=true);
+          $("mSel").onclick=selectAll;$("mSet").onclick=()=>{drawSettings();$("settings").hidden=false};
+          $("done").onclick=exitSel;$("sback").onclick=()=>$("settings").hidden=true;
+          // ---- app lock ----
+          let pinRes,pinBuf="",pinLen=6;
+          $("keys").innerHTML=[1,2,3,4,5,6,7,8,9,"",0,"⌫"].map(k=>k===""?"<span></span>":`<button data-k="${k}">${k}</button>`).join("");
+          function drawDots(){$("dots").innerHTML=Array.from({length:pinLen},(_,i)=>`<i class="${i<pinBuf.length?"f":""}"></i>`).join("")}
+          function fin(v){$("pin").hidden=true;const r=pinRes;pinRes=null;r&&r(v)}
+          $("keys").onclick=e=>{const k=e.target.dataset.k;if(!k)return;if(k=="⌫")pinBuf=pinBuf.slice(0,-1);else if(pinBuf.length<pinLen)pinBuf+=k;drawDots();
+           if(pinBuf.length==pinLen){const v=pinBuf;pinBuf="";setTimeout(()=>fin(v),120)}};
+          $("pforgot").onclick=()=>fin("__forgot");$("pcancel").onclick=()=>fin("__cancel");
+          function askPin(title,len,o){o=o||{};return new Promise(res=>{pinRes=res;pinBuf="";pinLen=len;$("ptitle").textContent=title;$("pmsg2").textContent=o.err||"";$("pcancel").hidden=!o.cancel;$("pforgot").hidden=!o.forgot;drawDots();$("pin").hidden=false})}
+          async function H(x){try{const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode("4ste:"+x));return[...new Uint8Array(b)].map(v=>v.toString(16).padStart(2,"0")).join("")}catch(e){return"p"+btoa(x)}}
+          async function newCode(title){let err="";for(;;){const a=await askPin(title,6,{cancel:true,err});if(a=="__cancel")return false;
+           const b=await askPin("Confirm code",6,{cancel:true});if(b=="__cancel")return false;
+           if(a==b){localStorage.lock=await H(a);return true}err="Codes did not match"}}
+          async function verify(){let err="";for(;;){const v=await askPin("Enter current code",6,{cancel:true,err});if(v=="__cancel")return false;if(await H(v)==localStorage.lock)return true;err="Wrong code"}}
+          async function unlock(){let err="";for(;;){const v=await askPin("Enter your code",6,{forgot:true,err});
+           if(v=="__forgot"){const r=await askPin("Enter reset code",4,{cancel:true});
+            if(r=="0082"){if(!(await newCode("Set a new code")))localStorage.removeItem("lock");return}
+            err=r=="__cancel"?"":"Wrong reset code";continue}
+           if(await H(v)==localStorage.lock)return;err="Wrong code"}}
+          function drawSettings(){const on=!!localStorage.lock,l=$("lockrows");l.innerHTML="";
+           const add=(t,x,f)=>{const b=document.createElement("button");b.className="row";b.innerHTML="<span></span><span></span>";b.children[0].textContent=t;b.children[1].textContent=x;b.onclick=f;l.appendChild(b)};
+           if(!on)add("Set app lock","6-digit code ›",async()=>{if(await newCode("Create a 6-digit code"))drawSettings()});
+           else{add("App lock","On",()=>{});add("Change code","›",async()=>{if(await verify()&&await newCode("Enter a new code"))drawSettings()});add("Turn off app lock","›",async()=>{if(await verify()){localStorage.removeItem("lock");drawSettings()}})}}
+          async function start(){if(localStorage.lock)await unlock();if(localStorage.ok)load();else $("perm").hidden=false}
+          start();
           setTimeout(()=>{$("splash").style.opacity=0;setTimeout(()=>$("splash").remove(),600)},1800);
           </script></body></html>
           EOF
