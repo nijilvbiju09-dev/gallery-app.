@@ -93,10 +93,10 @@ jobs:
           const $=id=>document.getElementById(id);
           const C=window.Capacitor,P=C&&C.Plugins&&C.Plugins.DeviceMedia;
           let full=[],vl=[],all=[],items=[],cur=0,busy=0,tab="photos",album=null;const q=[],sel=new Set(),tiles=[];let selMode=false,lp=false;let selLayer=false,albumLayer=false,tabLayer=false,skip=0,sheetCancel=null;const stack=[];
-          function pushL(f){stack.push(f);history.pushState({l:stack.length},"")}
-          function popL(){if(stack.length){stack.pop();skip++;history.back()}}
-          function popAll(){const n=stack.length;stack.length=0;if(n){skip++;history.go(-n)}}
-          window.addEventListener("popstate",()=>{if(skip>0){skip--;return}const f=stack.pop();if(f)f()});
+          function pushL(f){stack.push(f)}
+          function popL(){stack.pop()}
+          function popAll(){stack.length=0}
+          window.__back=()=>{if(!$("menu").hidden){$("menu").hidden=true;return true}const f=stack.pop();if(f){f();return true}return false};
           function closeSheet(){$("sheet").hidden=true;if(sheetCancel){const f=sheetCancel;sheetCancel=null;f()}}
           let hid=new Set(JSON.parse(localStorage.hid||"[]"));const itemsFor=n=>n=="__hidden"?full.filter(x=>hid.has(x.id)):n?all.filter(x=>x.b==n):all;const saveHid=()=>localStorage.hid=JSON.stringify([...hid]);
           function pump(){while(busy<4&&q.length){const el=q.pop();if(el.dataset.done)continue;el.dataset.done=1;busy++;
@@ -223,6 +223,8 @@ jobs:
           package com.foursteries.gallery;
           import android.content.Intent;
           import android.os.Bundle;
+          import android.webkit.ValueCallback;
+          import androidx.activity.OnBackPressedCallback;
           import androidx.activity.result.ActivityResult;
           import androidx.activity.result.ActivityResultCallback;
           import androidx.activity.result.ActivityResultLauncher;
@@ -241,6 +243,14 @@ jobs:
                 public void onActivityResult(ActivityResult r) { DeviceMediaPlugin.onWriteResult(r.getResultCode() == RESULT_OK); }
               });
               super.onCreate(b);
+              getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+                @Override public void handleOnBackPressed() {
+                  if (getBridge() == null || getBridge().getWebView() == null) { finish(); return; }
+                  getBridge().getWebView().evaluateJavascript("(function(){return window.__back?window.__back():false})()", new ValueCallback<String>() {
+                    public void onReceiveValue(String v) { if (!"true".equals(v)) finish(); }
+                  });
+                }
+              });
             }
             @Override protected void onNewIntent(Intent i) {
               super.onNewIntent(i);
