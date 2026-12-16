@@ -66,6 +66,11 @@ jobs:
           #ptitle{font-size:24px}#dots{display:flex;gap:14px;margin:22px 0 8px}#dots i{width:14px;height:14px;border-radius:50%;border:2px solid #fff;display:block}#dots i.f{background:#fff}
           #pmsg2{min-height:20px;color:#ffc0c0;font-size:14px}#plinks{display:flex;gap:28px;margin-top:6px}#plinks button{font-size:15px;opacity:.9;text-decoration:underline}
           #keys{display:grid;grid-template-columns:repeat(3,72px);gap:14px;margin:22px 0}#keys button{height:72px;border-radius:50%;background:#ffffff26;font-size:26px}
+          #grid{-webkit-touch-callout:none;user-select:none}
+          #abar{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:space-around;padding:10px 8px calc(env(safe-area-inset-bottom,0px) + 10px);background:#141414f2;z-index:12}
+          #abar button{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:70px}#abar span{font-size:24px}#abar i{font-style:normal;font-size:12px}
+          #sheet{position:fixed;inset:0;z-index:48;background:#000a;display:flex;align-items:flex-end}
+          #sbody{width:100%;max-height:75%;overflow-y:auto;background:#1c1c1c;border-radius:20px 20px 0 0;padding:16px 16px calc(env(safe-area-inset-bottom,0px) + 20px)}#sbody h3{margin:4px 4px 12px;font-size:20px}
           </style></head><body>
           <div id="splash"><h1>Gallery</h1><p>developed by 4_ste_ri_es</p></div>
           <div id="perm" hidden><h2>Access your photos</h2><p id="pmsg">Allow Gallery to open photos and videos from your device. Everything stays on this device and is never uploaded.</p><button class="cta" id="allow">Allow access</button></div>
@@ -74,8 +79,10 @@ jobs:
           <div id="grid"></div><div id="albums" hidden></div>
           <div id="empty" hidden><p>No photos found</p></div>
           <nav><button id="tP" class="on">🖼</button><button id="tA">🗂</button></nav>
-          <div id="view"><div id="vbar"><button id="back">‹ Back</button><small id="pos"></small></div><div id="stage"></div><div id="vbot"><button id="prev">‹</button><button id="next">›</button></div></div>
-          <div id="menu" hidden><button id="mSel">Select all</button><button id="mSet">Settings</button></div>
+          <div id="view"><div id="vbar"><button id="back">‹ Back</button><small id="pos"></small><button id="vinfo">ⓘ</button></div><div id="stage"></div><div id="vbot"><button id="prev">‹</button><button id="next">›</button></div></div>
+          <div id="menu" hidden><button id="mSel">Select all</button><button id="mHid">Hidden items</button><button id="mSet">Settings</button></div>
+          <div id="abar" hidden><button id="aDel"><span>🗑</span><i>Delete</i></button><button id="aMove"><span>📁</span><i>Move</i></button><button id="aHide"><span>🙈</span><i id="aHideT">Hide</i></button><button id="aInfo"><span>ℹ️</span><i>Details</i></button></div>
+          <div id="sheet" hidden><div id="sbody"></div></div>
           <div id="settings" hidden><button id="sback">‹ Back</button><h1>Settings</h1>
           <div class="sec">About</div>
           <a class="row" href="https://www.instagram.com/4_ste_ri_es?avpt=c2h5NjAyNjViZGox" target="_blank" rel="noopener"><span>Instagram</span><span>Open ›</span></a>
@@ -85,50 +92,50 @@ jobs:
           <script>
           const $=id=>document.getElementById(id);
           const C=window.Capacitor,P=C&&C.Plugins&&C.Plugins.DeviceMedia;
-          let all=[],items=[],cur=0,busy=0,tab="photos",album=null;const q=[],sel=new Set(),tiles=[];let selMode=false;
+          let full=[],vl=[],all=[],items=[],cur=0,busy=0,tab="photos",album=null;const q=[],sel=new Set(),tiles=[];let selMode=false,lp=false;let hid=new Set(JSON.parse(localStorage.hid||"[]"));const itemsFor=n=>n=="__hidden"?full.filter(x=>hid.has(x.id)):n?all.filter(x=>x.b==n):all;const saveHid=()=>localStorage.hid=JSON.stringify([...hid]);
           function pump(){while(busy<4&&q.length){const el=q.pop();if(el.dataset.done)continue;el.dataset.done=1;busy++;
            P.getThumb({uri:el.dataset.u,video:el.dataset.v=="1"}).then(r=>{const im=new Image();im.className="t";im.decoding="async";im.src=r.data;el.prepend(im)}).catch(()=>{}).finally(()=>{busy--;pump()})}}
           const mk=root=>new IntersectionObserver(es=>{es.forEach(e=>{if(e.isIntersecting&&!e.target.dataset.done)q.push(e.target)});pump()},{root,rootMargin:"900px"});
           const ioG=mk($("grid")),ioA=mk($("albums"));
           const fmt=ms=>{const s=Math.round((ms||0)/1000);return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")};
-          function renderPhotos(){selMode=false;sel.clear();$("done").hidden=true;$("dots3").hidden=false;tiles.length=0;const g=$("grid");ioG.disconnect();q.length=0;g.innerHTML="";
+          function renderPhotos(){selMode=false;sel.clear();$("done").hidden=true;$("dots3").hidden=false;tiles.length=0;$("abar").hidden=true;document.querySelector("nav").hidden=false;const g=$("grid");ioG.disconnect();q.length=0;g.innerHTML="";
            items.forEach((it,i)=>{
-            const d=document.createElement("div");d.dataset.u=it.id;d.dataset.v=it.video?1:0;
+            const d=document.createElement("div");d.dataset.i=i;d.dataset.u=it.id;d.dataset.v=it.video?1:0;
             if(it.video){const b=document.createElement("span");b.className="vb";b.textContent="▶ "+fmt(it.d);d.appendChild(b)}
-            d.onclick=()=>selMode?tog(i):show(i);tiles[i]=d;g.appendChild(d);ioG.observe(d)})}
+            d.onclick=()=>{if(lp){lp=false;return}selMode?tog(i):(vl=items,show(i))};tiles[i]=d;g.appendChild(d);ioG.observe(d)})}
           function renderAlbums(){const a=$("albums");ioA.disconnect();a.innerHTML="";const m=new Map();
            all.forEach(it=>{const k=it.b||"Other";if(!m.has(k))m.set(k,{n:k,c:0,cover:it});m.get(k).c++});
            const list=[{n:null,t:"All photos",c:all.length,cover:all[0]},...[...m.values()].sort((x,y)=>y.c-x.c).map(x=>({n:x.n,t:x.n,c:x.c,cover:x.cover}))];
            list.forEach(al=>{if(!al.cover)return;const w=document.createElement("div");w.className="al";const ph=document.createElement("div");ph.className="ph";ph.dataset.u=al.cover.id;ph.dataset.v=al.cover.video?1:0;
             const b=document.createElement("b");b.textContent=al.t;const s=document.createElement("small");s.textContent=al.c;w.append(ph,b,s);w.onclick=()=>openAlbum(al.n);a.appendChild(w);ioA.observe(ph)})}
           function setTab(t){tab=t;$("grid").hidden=t!="photos";$("albums").hidden=t!="albums";
-           $("title").textContent=t=="albums"?"Albums":(album||"Photos");$("hback").hidden=!(t=="photos"&&album);
+           $("title").textContent=t=="albums"?"Albums":(album=="__hidden"?"Hidden items":album||"Photos");$("hback").hidden=!(t=="photos"&&album);
            $("tP").classList.toggle("on",t=="photos");$("tA").classList.toggle("on",t=="albums");
            $("count").textContent=t=="photos"&&items.length?items.length+" items":"";$("empty").hidden=t!="photos"||items.length>0}
-          function openAlbum(n){album=n;items=n?all.filter(x=>x.b==n):all;renderPhotos();setTab("photos");$("grid").scrollTop=0}
+          function openAlbum(n){album=n;items=itemsFor(n);renderPhotos();setTab("photos");$("grid").scrollTop=0}
           $("tP").onclick=()=>{if(album||tab!="photos"){album=null;items=all;renderPhotos();$("grid").scrollTop=0}setTab("photos")};
           $("hback").onclick=()=>$("tP").onclick();$("tA").onclick=()=>setTab("albums");
           async function load(){
            try{if(!P)throw new Error("Open this app on Android");
             const r=await P.getMedias({quantity:3000});
-            all=(r.medias||[]).map(m=>({id:m.identifier,video:!!m.video,t:m.date||0,b:m.bucket||"",d:m.dur||0,url:C.convertFileSrc(m.identifier)}));
-            items=album?all.filter(x=>x.b==album):all;$("perm").hidden=true;renderPhotos();renderAlbums();setTab(tab)
+            full=(r.medias||[]).map(m=>({id:m.identifier,video:!!m.video,t:m.date||0,b:m.bucket||"",d:m.dur||0,url:C.convertFileSrc(m.identifier)}));
+            all=full.filter(x=>!hid.has(x.id));items=itemsFor(album);$("perm").hidden=true;renderPhotos();renderAlbums();setTab(tab);checkLaunch()
            }catch(e){const m=String(e.message||e);$("pmsg").textContent=/denied/i.test(m)?"Permission was denied. Tap Allow access and choose Allow, or turn on Photos and videos for Gallery in Android Settings.":"Could not read photos: "+m;$("perm").hidden=false}}
           let py=0,pull=0,rf=0;const gr=$("grid"),ptr=$("ptr");
           gr.addEventListener("touchstart",e=>{py=(e.touches.length==1&&gr.scrollTop<=0)?e.touches[0].clientY:0;pull=0},{passive:true});
           gr.addEventListener("touchmove",e=>{if(py&&e.touches.length==1){pull=e.touches[0].clientY-py;if(pull>0&&!rf){ptr.textContent=pull>110?"↑ Release to refresh":"↓ Pull to refresh";ptr.style.opacity=Math.min(pull/80,1)}}},{passive:true});
           gr.addEventListener("touchend",async()=>{if(py&&pull>110&&!rf){rf=1;ptr.textContent="Refreshing…";ptr.style.opacity=1;await load();await new Promise(r=>setTimeout(r,400))}ptr.style.opacity=0;rf=0;py=0;pull=0});
           $("allow").onclick=()=>{localStorage.ok=1;load()};
-          function show(i){cur=i;const it=items[i];$("view").classList.add("show");$("pos").textContent=(i+1)+" / "+items.length;
+          function show(i){cur=i;const it=vl[i];$("view").classList.add("show");$("pos").textContent=(i+1)+" / "+vl.length;
            $("stage").innerHTML=it.video?`<video src="${it.url}" controls autoplay playsinline></video>`:`<img src="${it.url}">`}
-          const step=n=>show((cur+n+items.length)%items.length);
+          const step=n=>show((cur+n+vl.length)%vl.length);
           $("prev").onclick=()=>step(-1);$("next").onclick=()=>step(1);
           $("back").onclick=()=>{$("view").classList.remove("show");$("stage").innerHTML=""};
           let sx=0;$("stage").addEventListener("touchstart",e=>sx=e.touches[0].clientX,{passive:true});
           $("stage").addEventListener("touchend",e=>{const dx=e.changedTouches[0].clientX-sx;if(Math.abs(dx)>60)step(dx<0?1:-1)});
-          function updSel(){tiles.forEach((d,i)=>d&&d.classList.toggle("sel",sel.has(i)));$("title").textContent=sel.size+" selected";$("count").textContent="Tap photos to select or unselect";$("done").hidden=false;$("dots3").hidden=true}
+          function updSel(){tiles.forEach((d,i)=>d&&d.classList.toggle("sel",sel.has(i)));$("title").textContent=sel.size+" selected";$("count").textContent="Tap photos to select or unselect";$("done").hidden=false;$("dots3").hidden=true;$("abar").hidden=false;document.querySelector("nav").hidden=true;$("aHideT").textContent=album=="__hidden"?"Unhide":"Hide"}
           function tog(i){sel.has(i)?sel.delete(i):sel.add(i);updSel()}
-          function exitSel(){selMode=false;sel.clear();tiles.forEach(d=>d&&d.classList.remove("sel"));$("done").hidden=true;$("dots3").hidden=false;setTab(tab)}
+          function exitSel(){selMode=false;sel.clear();tiles.forEach(d=>d&&d.classList.remove("sel"));$("done").hidden=true;$("dots3").hidden=false;$("abar").hidden=true;document.querySelector("nav").hidden=false;setTab(tab)}
           function selectAll(){if(tab!="photos"||album){album=null;items=all;renderPhotos();setTab("photos")}selMode=true;items.forEach((_,i)=>sel.add(i));updSel()}
           $("dots3").onclick=e=>{e.stopPropagation();$("menu").hidden=!$("menu").hidden};
           document.addEventListener("click",()=>$("menu").hidden=true);
@@ -144,19 +151,57 @@ jobs:
           $("pforgot").onclick=()=>fin("__forgot");$("pcancel").onclick=()=>fin("__cancel");
           function askPin(title,len,o){o=o||{};return new Promise(res=>{pinRes=res;pinBuf="";pinLen=len;$("ptitle").textContent=title;$("pmsg2").textContent=o.err||"";$("pcancel").hidden=!o.cancel;$("pforgot").hidden=!o.forgot;drawDots();$("pin").hidden=false})}
           async function H(x){try{const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode("4ste:"+x));return[...new Uint8Array(b)].map(v=>v.toString(16).padStart(2,"0")).join("")}catch(e){return"p"+btoa(x)}}
-          async function newCode(title){let err="";for(;;){const a=await askPin(title,6,{cancel:true,err});if(a=="__cancel")return false;
+          async function newCode(title,key){key=key||"lock";let err="";for(;;){const a=await askPin(title,6,{cancel:true,err});if(a=="__cancel")return false;
            const b=await askPin("Confirm code",6,{cancel:true});if(b=="__cancel")return false;
-           if(a==b){localStorage.lock=await H(a);return true}err="Codes did not match"}}
+           if(a==b){localStorage[key]=await H(a);return true}err="Codes did not match"}}
           async function verify(){let err="";for(;;){const v=await askPin("Enter current code",6,{cancel:true,err});if(v=="__cancel")return false;if(await H(v)==localStorage.lock)return true;err="Wrong code"}}
-          async function unlock(){let err="";for(;;){const v=await askPin("Enter your code",6,{forgot:true,err});
-           if(v=="__forgot"){const r=await askPin("Enter reset code",4,{cancel:true});
-            if(r=="0082"){if(!(await newCode("Set a new code")))localStorage.removeItem("lock");return}
-            err=r=="__cancel"?"":"Wrong reset code";continue}
-           if(await H(v)==localStorage.lock)return;err="Wrong code"}}
           function drawSettings(){const on=!!localStorage.lock,l=$("lockrows");l.innerHTML="";
            const add=(t,x,f)=>{const b=document.createElement("button");b.className="row";b.innerHTML="<span></span><span></span>";b.children[0].textContent=t;b.children[1].textContent=x;b.onclick=f;l.appendChild(b)};
            if(!on)add("Set app lock","6-digit code ›",async()=>{if(await newCode("Create a 6-digit code"))drawSettings()});
            else{add("App lock","On",()=>{});add("Change code","›",async()=>{if(await verify()&&await newCode("Enter a new code"))drawSettings()});add("Turn off app lock","›",async()=>{if(await verify()){localStorage.removeItem("lock");drawSettings()}})}}
+          let lpT=0,lpX=0,lpY=0;
+          gr.addEventListener("touchstart",e=>{const t=e.target.closest("#grid>div");if(!t||t.dataset.i===undefined||e.touches.length!=1)return;lpX=e.touches[0].clientX;lpY=e.touches[0].clientY;clearTimeout(lpT);
+           lpT=setTimeout(()=>{lp=true;selMode=true;sel.add(+t.dataset.i);updSel()},450)},{passive:true});
+          gr.addEventListener("touchmove",e=>{if(Math.abs(e.touches[0].clientX-lpX)>10||Math.abs(e.touches[0].clientY-lpY)>10)clearTimeout(lpT)},{passive:true});
+          gr.addEventListener("touchend",()=>{clearTimeout(lpT);if(lp)setTimeout(()=>lp=false,350)});
+          async function gate(key,title,cancel){let err="";for(;;){const v=await askPin(title,6,{cancel,forgot:true,err});
+           if(v=="__cancel")return false;
+           if(v=="__forgot"){const r=await askPin("Enter reset code",4,{cancel:true});
+            if(r=="0082"){if(!(await newCode("Set a new code",key)))localStorage.removeItem(key);return key=="lock"||!!localStorage[key]}
+            err=r=="__cancel"?"":"Wrong reset code";continue}
+           if(await H(v)==localStorage[key])return true;err="Wrong code"}}
+          async function unlock(){await gate("lock","Enter your code",false)}
+          async function openHidden(){if(!localStorage.hlock){if(!(await newCode("Create a code for hidden items","hlock")))return}else if(!(await gate("hlock","Enter hidden items code",true)))return;openAlbum("__hidden")}
+          $("mHid").onclick=openHidden;
+          const selItems=()=>[...sel].sort((a,b)=>a-b).map(i=>items[i]);
+          function applyHidden(){all=full.filter(x=>!hid.has(x.id));items=itemsFor(album);renderPhotos();renderAlbums();setTab(tab)}
+          $("aHide").onclick=async()=>{const L=selItems();if(!L.length)return;
+           if(album=="__hidden")L.forEach(x=>hid.delete(x.id));
+           else{if(!localStorage.hlock&&!(await newCode("Create a code for hidden items","hlock")))return;L.forEach(x=>hid.add(x.id))}
+           saveHid();applyHidden()};
+          $("aDel").onclick=async()=>{const L=selItems();if(!L.length)return;if(!confirm("Move "+L.length+" item(s) to Recently deleted?"))return;
+           try{const r=await P.deleteMedias({uris:L.map(x=>x.id)});if(r.ok){const ids=new Set(L.map(x=>x.id));full=full.filter(x=>!ids.has(x.id));applyHidden()}}catch(e){alert("Delete failed: "+(e.message||e))}};
+          function chooseFolder(names){return new Promise(res=>{const s=$("sheet"),b=$("sbody");b.innerHTML="";const t=document.createElement("h3");t.textContent="Move to folder";b.appendChild(t);
+           const add=(txt,f)=>{const x=document.createElement("button");x.className="row";x.textContent=txt;x.onclick=()=>{s.hidden=true;f()};b.appendChild(x)};
+           add("＋ New folder",()=>{const n=(prompt("Folder name")||"").trim().replace(/[\\/:*?"<>|]/g,"");res(n||null)});
+           names.forEach(n=>add(n,()=>res(n)));add("Cancel",()=>res(null));s.hidden=false})}
+          $("aMove").onclick=async()=>{const L=selItems();if(!L.length)return;const names=[...new Set(full.map(x=>x.b).filter(Boolean))].sort();
+           const f=await chooseFolder(names);if(!f)return;
+           try{const r=await P.moveMedias({items:L.map(x=>({uri:x.id,video:x.video})),folder:f});if(r.ok){await load();exitSel()}else alert("Nothing was moved")}catch(e){alert("Move failed: "+(e.message||e))}};
+          function info(rows){const b=$("sbody");b.innerHTML="";const h=document.createElement("h3");h.textContent="Details";b.appendChild(h);
+           rows.forEach(([k,v])=>{const d=document.createElement("div");d.className="row";const a=document.createElement("span"),c=document.createElement("span");a.textContent=k;c.textContent=v||"-";c.style.cssText="text-align:right;word-break:break-all;margin-left:14px";d.append(a,c);b.appendChild(d)});
+           const x=document.createElement("button");x.className="row";x.textContent="Close";x.onclick=()=>$("sheet").hidden=true;b.appendChild(x);$("sheet").hidden=false}
+          const fmtSize=n=>!n?"-":n>1048576?(n/1048576).toFixed(1)+" MB":Math.round(n/1024)+" KB";
+          async function details(it){try{const r=await P.getDetails({uri:it.id});const path=r.path||"";
+           let dir=path?path.replace(/\/[^\/]*$/,""):(r.rel?"/storage/emulated/0/"+r.rel.replace(/\/$/,""):"");
+           const nice=dir.replace(/^\/storage\/emulated\/0/,"Internal storage").replace(/^\/storage\/([^\/]+)/,"SD card ($1)");
+           info([["Name",r.name],["Folder",nice||"Unknown"],["Full path",path||"Unknown"],["Size",fmtSize(r.size)],["Type",r.mime],["Added",r.date?new Date(r.date*1000).toLocaleString():"-"]])}catch(e){alert("No details: "+(e.message||e))}}
+          $("aInfo").onclick=()=>{const L=selItems();if(L.length!=1)return alert("Select one photo or video to see its details");details(L[0])};
+          $("vinfo").onclick=()=>details(vl[cur]);
+          async function checkLaunch(){if(!P)return;try{const r=await P.getLaunchUri();if(!r.uri)return;
+           const i=items.findIndex(x=>x.id==r.uri);
+           if(i>=0){vl=items;show(i)}else{vl=[{id:r.uri,video:(r.type||"").startsWith("video"),url:C.convertFileSrc(r.uri)}];show(0)}}catch(e){}}
+          window.addEventListener("launchintent",checkLaunch);
           async function start(){if(localStorage.lock)await unlock();if(localStorage.ok)load();else $("perm").hidden=false}
           start();
           setTimeout(()=>{$("splash").style.opacity=0;setTimeout(()=>$("splash").remove(),600)},1800);
@@ -169,19 +214,44 @@ jobs:
           mkdir -p $D
           cat > $D/MainActivity.java <<'EOF'
           package com.foursteries.gallery;
+          import android.content.Intent;
           import android.os.Bundle;
+          import androidx.activity.result.ActivityResult;
+          import androidx.activity.result.ActivityResultCallback;
+          import androidx.activity.result.ActivityResultLauncher;
+          import androidx.activity.result.IntentSenderRequest;
+          import androidx.activity.result.contract.ActivityResultContracts;
           import com.getcapacitor.BridgeActivity;
           public class MainActivity extends BridgeActivity {
+            public static ActivityResultLauncher<IntentSenderRequest> deleteLauncher;
+            public static ActivityResultLauncher<IntentSenderRequest> writeLauncher;
             @Override public void onCreate(Bundle b) {
               registerPlugin(DeviceMediaPlugin.class);
+              deleteLauncher = registerForActivityResult(new ActivityResultContracts.StartIntentSenderForResult(), new ActivityResultCallback<ActivityResult>() {
+                public void onActivityResult(ActivityResult r) { DeviceMediaPlugin.onDeleteResult(r.getResultCode() == RESULT_OK); }
+              });
+              writeLauncher = registerForActivityResult(new ActivityResultContracts.StartIntentSenderForResult(), new ActivityResultCallback<ActivityResult>() {
+                public void onActivityResult(ActivityResult r) { DeviceMediaPlugin.onWriteResult(r.getResultCode() == RESULT_OK); }
+              });
               super.onCreate(b);
+            }
+            @Override protected void onNewIntent(Intent i) {
+              super.onNewIntent(i);
+              setIntent(i);
+              if (getBridge() != null) getBridge().triggerWindowJSEvent("launchintent");
             }
           }
           EOF
           cat > $D/DeviceMediaPlugin.java <<'EOF'
           package com.foursteries.gallery;
           import android.Manifest;
+          import android.app.PendingIntent;
           import android.content.ContentUris;
+          import android.content.ContentValues;
+          import android.content.Intent;
+          import androidx.activity.result.IntentSenderRequest;
+          import java.util.ArrayList;
+          import java.util.List;
           import android.database.Cursor;
           import android.graphics.Bitmap;
           import android.graphics.BitmapFactory;
@@ -328,8 +398,132 @@ jobs:
                 }
               });
             }
+            static PluginCall pendingDelete, pendingMove;
+            static DeviceMediaPlugin inst;
+            static List<Uri> moveUris;
+            static List<Boolean> moveVideo;
+            static String moveFolder;
+            @Override public void load() { inst = this; }
+            static void onDeleteResult(boolean ok) {
+              PluginCall c = pendingDelete;
+              pendingDelete = null;
+              if (c != null) { JSObject r = new JSObject(); r.put("ok", ok); c.resolve(r); }
+            }
+            static void onWriteResult(boolean ok) {
+              final PluginCall c = pendingMove;
+              pendingMove = null;
+              if (c == null) return;
+              if (!ok || inst == null) { JSObject r = new JSObject(); r.put("ok", false); c.resolve(r); return; }
+              final List<Uri> us = moveUris;
+              final List<Boolean> vs = moveVideo;
+              final String fo = moveFolder;
+              EX.execute(new Runnable() {
+                public void run() {
+                  int n = 0;
+                  for (int i = 0; i < us.size(); i++) {
+                    ContentValues v = new ContentValues();
+                    v.put("relative_path", (vs.get(i) ? "Movies/" : "Pictures/") + fo);
+                    try { n += inst.getContext().getContentResolver().update(us.get(i), v, null, null); } catch (Exception e) { }
+                  }
+                  JSObject r = new JSObject();
+                  r.put("ok", n > 0);
+                  r.put("moved", n);
+                  c.resolve(r);
+                }
+              });
+            }
+            @PluginMethod
+            public void deleteMedias(final PluginCall call) {
+              final List<Uri> us = new ArrayList<Uri>();
+              try {
+                JSArray a = call.getArray("uris");
+                for (int i = 0; i < a.length(); i++) us.add(Uri.parse(a.getString(i)));
+              } catch (Exception e) { call.reject("bad uris"); return; }
+              final android.content.ContentResolver cr = getContext().getContentResolver();
+              if (Build.VERSION.SDK_INT >= 30) {
+                final PendingIntent pi = MediaStore.createTrashRequest(cr, us, true);
+                pendingDelete = call;
+                getActivity().runOnUiThread(new Runnable() {
+                  public void run() { MainActivity.deleteLauncher.launch(new IntentSenderRequest.Builder(pi).build()); }
+                });
+              } else {
+                int n = 0;
+                for (Uri u : us) { try { n += cr.delete(u, null, null); } catch (Exception e) { } }
+                JSObject r = new JSObject();
+                r.put("ok", n > 0);
+                call.resolve(r);
+              }
+            }
+            @PluginMethod
+            public void moveMedias(final PluginCall call) {
+              if (Build.VERSION.SDK_INT < 30) { call.reject("Moving needs Android 11 or newer"); return; }
+              final List<Uri> us = new ArrayList<Uri>();
+              final List<Boolean> vs = new ArrayList<Boolean>();
+              try {
+                JSArray a = call.getArray("items");
+                for (int i = 0; i < a.length(); i++) {
+                  org.json.JSONObject o = a.getJSONObject(i);
+                  us.add(Uri.parse(o.getString("uri")));
+                  vs.add(o.optBoolean("video", false));
+                }
+              } catch (Exception e) { call.reject("bad items"); return; }
+              moveUris = us;
+              moveVideo = vs;
+              moveFolder = call.getString("folder", "Moved");
+              final PendingIntent pi = MediaStore.createWriteRequest(getContext().getContentResolver(), us);
+              pendingMove = call;
+              getActivity().runOnUiThread(new Runnable() {
+                public void run() { MainActivity.writeLauncher.launch(new IntentSenderRequest.Builder(pi).build()); }
+              });
+            }
+            @PluginMethod
+            public void getDetails(PluginCall call) {
+              String u = call.getString("uri");
+              String[] proj = Build.VERSION.SDK_INT >= 29
+                ? new String[]{"_display_name", "_size", "_data", "mime_type", "date_added", "relative_path"}
+                : new String[]{"_display_name", "_size", "_data", "mime_type", "date_added"};
+              try (Cursor c = getContext().getContentResolver().query(Uri.parse(u), proj, null, null, null)) {
+                JSObject r = new JSObject();
+                if (c != null && c.moveToFirst()) {
+                  r.put("name", c.getString(0));
+                  r.put("size", c.getLong(1));
+                  r.put("path", c.getString(2));
+                  r.put("mime", c.getString(3));
+                  r.put("date", c.getLong(4));
+                  if (proj.length > 5) r.put("rel", c.getString(5));
+                }
+                call.resolve(r);
+              } catch (Exception e) {
+                call.reject("Details failed: " + e.getMessage());
+              }
+            }
+            @PluginMethod
+            public void getLaunchUri(PluginCall call) {
+              JSObject r = new JSObject();
+              Intent i = getActivity().getIntent();
+              if (i != null && Intent.ACTION_VIEW.equals(i.getAction()) && i.getData() != null) {
+                Uri d = i.getData();
+                String t = i.getType();
+                if (t == null) t = getContext().getContentResolver().getType(d);
+                r.put("uri", d.toString());
+                r.put("type", t == null ? "" : t);
+                i.setAction(Intent.ACTION_MAIN);
+                i.setData(null);
+              }
+              call.resolve(r);
+            }
           }
           EOF
+      - name: Register as a gallery app
+        run: |
+          python3 - <<'PY'
+          p='android/app/src/main/AndroidManifest.xml'
+          s=open(p).read()
+          f='<intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.APP_GALLERY"/><category android:name="android.intent.category.DEFAULT"/></intent-filter><intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="content"/><data android:scheme="file"/><data android:mimeType="image/*"/><data android:mimeType="video/*"/></intent-filter></activity>'
+          assert '</activity>' in s
+          s=s.replace('</activity>',f,1)
+          open(p,'w').write(s)
+          PY
       - name: Add storage permissions
         run: |
           sed -i 's|<application|<uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>\n    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO"/>\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>\n    <application|' android/app/src/main/AndroidManifest.xml
